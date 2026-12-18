@@ -348,6 +348,7 @@ def supplier_section(data, mid, qty, asof, crit):
 
 
 
+
 def importance_section(crit):
     """Pairwise AHP comparison and consistency check."""
 
@@ -355,33 +356,32 @@ def importance_section(crit):
     act = C.active(crit)
     n = len(act)
 
-    # All possible criterion pairs
     pairs = A.pair_indices(n)
 
-    # Convert the example preset ratios into UI answers
-   default_cols = [d["col"] for d in C.DEFAULT_CRITERIA]
+    # Build preset lookup using the default criteria order
+    default_cols = [d["col"] for d in C.DEFAULT_CRITERIA]
+    preset_values = A.PRESETS["Critical medicine (Lead Time first)"]
+    default_pairs = A.pair_indices(len(default_cols))
 
-preset_ratios = dict(
-    zip(
-        [(default_cols[i], default_cols[j])
-         for i, j in A.pair_indices(len(default_cols))],
-        A.PRESETS["Critical medicine (Lead Time first)"]
-    )
-)
+    preset_ratios = {
+        (default_cols[i], default_cols[j]): float(ratio)
+        for (i, j), ratio in zip(default_pairs, preset_values)
+    }
 
- def preset_answer(ratio):
-    ratio = float(ratio)
+    def preset_answer(ratio):
+        ratio = float(ratio)
 
-    if ratio <= 0:
-        raise ValueError(f"Invalid AHP preset ratio: {ratio}")
+        if ratio <= 0:
+            raise ValueError(f"Invalid AHP preset ratio: {ratio}")
 
-    if np.isclose(ratio, 1.0):
-        return "Equally important", 2
+        if np.isclose(ratio, 1.0):
+            return "Equally important", 2
 
-    if ratio > 1:
-        return "First criterion is more important", int(round(ratio))
+        if ratio > 1:
+            return "First criterion is more important", int(round(ratio))
 
-    return "Second criterion is more important", int(round(1 / ratio))
+        return "Second criterion is more important", int(round(1 / ratio))
+
     # Initialize comparison answers
     for i, j in pairs:
         first = act[i]["col"]
@@ -390,13 +390,12 @@ preset_ratios = dict(
         direction_key = f"ahp_direction_{first}_{second}"
         strength_key = f"ahp_strength_{first}_{second}"
 
-        ratio = preset_ratios.get((first, second), 1)
+        ratio = preset_ratios.get((first, second), 1.0)
         direction, strength = preset_answer(ratio)
 
         ss.setdefault(direction_key, direction)
         ss.setdefault(strength_key, strength)
 
-    # Reset buttons
     def reset_equal():
         for i, j in pairs:
             first = act[i]["col"]
@@ -410,7 +409,7 @@ preset_ratios = dict(
             first = act[i]["col"]
             second = act[j]["col"]
 
-            ratio = preset_ratios.get((first, second), 1)
+            ratio = preset_ratios.get((first, second), 1.0)
             direction, strength = preset_answer(ratio)
 
             ss[f"ahp_direction_{first}_{second}"] = direction
@@ -440,7 +439,6 @@ preset_ratios = dict(
     judg = {}
 
     for k, (i, j) in enumerate(pairs):
-
         first = act[i]
         second = act[j]
 
@@ -454,7 +452,6 @@ preset_ratios = dict(
         strength_key = f"ahp_strength_{first_col}_{second_col}"
 
         with st.container(border=True):
-
             st.markdown(f"**Comparison {k + 1} of {len(pairs)}**")
 
             st.markdown(
@@ -475,15 +472,11 @@ preset_ratios = dict(
             )
 
             if direction == "Equally important":
-
                 judg[(i, j)] = 1.0
-
                 st.caption(
                     f"{first_name} and {second_name} have equal importance."
                 )
-
             else:
-
                 strength = st.selectbox(
                     "How much more important?",
                     options=list(range(2, 10)),
@@ -501,36 +494,23 @@ preset_ratios = dict(
                 )
 
                 if direction == "First criterion is more important":
-
-                    judg[(i, j)] = A.judgment_ratio(
-                        "first", strength
-                    )
-
+                    judg[(i, j)] = A.judgment_ratio("first", strength)
                     st.caption(
                         f"{first_name} is {strength} times more important."
                     )
-
                 else:
-
-                    judg[(i, j)] = A.judgment_ratio(
-                        "second", strength
-                    )
-
+                    judg[(i, j)] = A.judgment_ratio("second", strength)
                     st.caption(
                         f"{second_name} is {strength} times more important."
                     )
 
-    # Build the reciprocal comparison matrix
     M = A.build_matrix(n, judg)
-
-    # Calculate AHP
     res = A.ahp(M)
     w = res["weights"]
 
     c1, c2 = st.columns([3, 2])
 
     with c1:
-
         order = np.argsort(w)
 
         fig = go.Figure(
@@ -554,17 +534,13 @@ preset_ratios = dict(
         st.plotly_chart(fig, width="stretch")
 
     with c2:
-
         st.metric("Consistency Ratio (CR)", f"{res['CR']:.4f}")
 
         if res["consistent"]:
-
             st.success(
                 "Your comparisons are consistent. You can continue."
             )
-
         else:
-
             i, j = A.most_inconsistent_pair(M, w)
 
             st.error(
@@ -572,9 +548,7 @@ preset_ratios = dict(
                 f"Please review {act[i]['name']} vs {act[j]['name']}."
             )
 
-            st.caption(
-                "AHP requires CR to be less than 0.10."
-            )
+            st.caption("AHP requires CR to be less than 0.10.")
 
     return (w, M, res) if res["consistent"] else None
 
