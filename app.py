@@ -221,6 +221,7 @@ def page_dashboard(data, status):
 # SUPPLIER EVALUATION - building blocks
 # ----------------------------------------------------------------------------------------
 
+
 def clean_quotations(edited: pd.DataFrame, crit: list):
     """Validate supplier quotations before AHP/TOPSIS evaluation."""
     df = edited.copy()
@@ -242,25 +243,27 @@ def clean_quotations(edited: pd.DataFrame, crit: list):
         return None, "Please fill every value for every supplier."
 
     if not np.isfinite(df[cols].to_numpy(dtype=float)).all():
-        return None, "All quotation values must be finite numbers."
+        return None, "All values must be finite numbers."
 
     for c in crit:
         values = df[c["col"]]
 
-        # Custom criteria can legitimately have zero or negative values.
-        if c["custom"]:
-            continue
+        if (values < 0).any():
+            return None, f"{c['name']} cannot be negative."
 
-        # Payment credit can be zero, but not negative.
-        if c["col"] == "Credit_Days":
-            if (values < 0).any():
-                return None, "Payment credit cannot be negative."
+        if c["col"] != "Unit_Cost" and (values % 1 != 0).any():
+            return None, f"{c['name']} must be a whole number."
 
-        # Standard operational criteria must be positive.
-        elif (values <= 0).any():
+        if c["col"] not in ("Credit_Days",) and (values <= 0).any():
             return None, f"{c['name']} must be greater than zero."
 
-    return df[["Supplier"] + cols].reset_index(drop=True), None
+    output_cols = ["Supplier"] + cols
+
+    if "MOQ" in df.columns and "MOQ" not in output_cols:
+        output_cols.append("MOQ")
+
+    return df[output_cols].reset_index(drop=True), None
+
 
 
 def criteria_manager():
@@ -363,13 +366,16 @@ def supplier_section(data, mid, crit):
                     else NEW_SUPPLIER_DEFAULTS.get(c["col"], 0.0)
                 )
 
-                vals[c["col"]] = col.number_input(
-                    label(c),
-                    min_value=0.0,
-                    value=float(start),
-                    key=f"ns_{mid}_{c['col']}"
-                )
+               is_price = c["col"] == "Unit_Cost"
 
+vals[c["col"]] = col.number_input(
+    label(c),
+    min_value=0.0,
+    value=float(start),
+    step=0.01 if is_price else 1.0,
+    format="%.2f" if is_price else "%d",
+    key=f"ns_{mid}_{c['col']}"
+)
             if st.form_submit_button("Add supplier"):
                 if not n.strip():
                     st.warning("Give the supplier a name.")
@@ -402,6 +408,9 @@ def supplier_section(data, mid, crit):
 
     cols = ["Supplier"] + [c["col"] for c in active]
 
+if "MOQ" not in cols:
+    cols.append("MOQ")
+
     cfg = {
         "Supplier": st.column_config.TextColumn(
             "Supplier",
@@ -410,6 +419,12 @@ def supplier_section(data, mid, crit):
     }
 
     for c in active:
+        if "MOQ" not in [c["col"] for c in active]:
+    cfg["MOQ"] = st.column_config.NumberColumn(
+        "Minimum order (units)",
+        min_value=1,
+        step=1,
+        help="Required minimum quantity, not used in AHP/TOPSIS."
         cfg[c["col"]] = st.column_config.NumberColumn(
             label(c),
             help=c["hint"]
