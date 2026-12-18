@@ -359,24 +359,29 @@ def importance_section(crit):
     pairs = A.pair_indices(n)
 
     # Convert the example preset ratios into UI answers
-    default_cols = [d["col"] for d in C.DEFAULT_CRITERIA]
+   default_cols = [d["col"] for d in C.DEFAULT_CRITERIA]
 
-    preset_ratios = dict(
-        zip(
-            [(default_cols[i], default_cols[j])
-             for i, j in A.pair_indices(len(default_cols))],
-            A.PRESETS["Critical medicine (Lead Time first)"]
-        )
+preset_ratios = dict(
+    zip(
+        [(default_cols[i], default_cols[j])
+         for i, j in A.pair_indices(len(default_cols))],
+        A.PRESETS["Critical medicine (Lead Time first)"]
     )
+)
 
-    def preset_answer(ratio):
-        if ratio == 1:
-            return "Equally important", 2
-        elif ratio > 1:
-            return "First criterion is more important", int(round(ratio))
-        else:
-            return "Second criterion is more important", int(round(1 / ratio))
+ def preset_answer(ratio):
+    ratio = float(ratio)
 
+    if ratio <= 0:
+        raise ValueError(f"Invalid AHP preset ratio: {ratio}")
+
+    if np.isclose(ratio, 1.0):
+        return "Equally important", 2
+
+    if ratio > 1:
+        return "First criterion is more important", int(round(ratio))
+
+    return "Second criterion is more important", int(round(1 / ratio))
     # Initialize comparison answers
     for i, j in pairs:
         first = act[i]["col"]
