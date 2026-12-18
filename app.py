@@ -938,10 +938,7 @@ def page_evaluation(data, status):
     st.subheader("2 · Suppliers")
     criteria_manager()
     crit = C.active(ss["criteria"])
-    clean = supplier_section(data, mid, ss["criteria"])
-    if clean is None:
-        return
-    clean["Order_Qty"] = np.maximum(
+        clean["Order_Qty"] = np.maximum(
     qty,
     clean["MOQ"].astype(int)
 )
@@ -949,7 +946,6 @@ def page_evaluation(data, status):
 clean["Estimated_Purchase_Cost"] = (
     clean["Unit_Cost"] * clean["Order_Qty"]
 )
-
     # 3 ---------------------------------------------------------------- priorities (AHP)
     st.subheader("3 · What matters to you?")
     got = importance_section(ss["criteria"])
