@@ -985,8 +985,7 @@ def tab_details(crit, tbl, base, ahp_res, M):
     norm = pd.DataFrame(ahp_res["normalized"], index=names, columns=names).round(3)
     norm["Weight"] = ahp_res["weights"].round(3)
     st.dataframe(norm, width="stretch")
-    st.latex(r"\lambda_{max}=" + f"{ahp_res['lambda_max']:.3f}" + r",\;CI=" + f"{ahp_res['CI']:.4f}" +
-             r",\;RI=" + f"{ahp_res['RI']}" + r",\;CR=" + f"{ahp_res['CR']:.3f}")
+    st.latex(r"CR=" + f"{ahp_res['CR']:.3f}")
     st.markdown("### TOPSIS")
     sup = tbl["Supplier"].tolist()
     fr = lambda a: pd.DataFrame(a, index=sup, columns=names).round(4)
