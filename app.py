@@ -220,51 +220,73 @@ def page_dashboard(data, status):
 # ----------------------------------------------------------------------------------------
 # SUPPLIER EVALUATION - building blocks
 # ----------------------------------------------------------------------------------------
-
-
 def clean_quotations(edited: pd.DataFrame, crit: list):
     """Validate supplier quotations before AHP/TOPSIS evaluation."""
     df = edited.copy()
 
+    # 1. Remove empty supplier rows
     df = df[
         df["Supplier"].notna()
         & (df["Supplier"].astype(str).str.strip() != "")
-    ]
+    ].copy()
 
     if len(df) < 2:
         return None, "Select at least two suppliers to compare."
 
     cols = [c["col"] for c in crit]
 
+    # 2. MOQ is always required for order quantity calculation
+    if "MOQ" not in df.columns:
+        return None, "Minimum order quantity (MOQ) is missing."
+
+    # 3. Convert active criteria to numeric values
     for col in cols:
         df[col] = pd.to_numeric(df[col], errors="coerce")
 
-    if df[cols].isna().any().any():
+    # Convert MOQ even when it is not an active criterion
+    df["MOQ"] = pd.to_numeric(df["MOQ"], errors="coerce")
+
+    # 4. Check missing values
+    required_cols = list(dict.fromkeys(cols + ["MOQ"]))
+
+    if df[required_cols].isna().any().any():
         return None, "Please fill every value for every supplier."
 
-    if not np.isfinite(df[cols].to_numpy(dtype=float)).all():
+    # 5. Check finite numbers
+    if not np.isfinite(df[required_cols].to_numpy(dtype=float)).all():
         return None, "All values must be finite numbers."
 
+    # 6. Validate active criteria
     for c in crit:
-        values = df[c["col"]]
+        col = c["col"]
+        values = df[col]
 
         if (values < 0).any():
             return None, f"{c['name']} cannot be negative."
 
-        if c["col"] != "Unit_Cost" and (values % 1 != 0).any():
+        # Only Unit Cost can contain decimal values
+        if col != "Unit_Cost" and (values % 1 != 0).any():
             return None, f"{c['name']} must be a whole number."
 
-        if c["col"] not in ("Credit_Days",) and (values <= 0).any():
+        # Credit Days can be zero; other criteria must be positive
+        if col != "Credit_Days" and (values <= 0).any():
             return None, f"{c['name']} must be greater than zero."
 
+    # 7. Validate MOQ independently if it is not an active criterion
+    if "MOQ" not in cols:
+        if (df["MOQ"] <= 0).any():
+            return None, "Minimum order quantity must be greater than zero."
+
+        if (df["MOQ"] % 1 != 0).any():
+            return None, "Minimum order quantity must be a whole number."
+
+    # 8. Keep MOQ for order quantity calculation
     output_cols = ["Supplier"] + cols
 
-    if "MOQ" in df.columns and "MOQ" not in output_cols:
+    if "MOQ" not in output_cols:
         output_cols.append("MOQ")
 
     return df[output_cols].reset_index(drop=True), None
-
-
 
 def criteria_manager():
     ss = st.session_state
