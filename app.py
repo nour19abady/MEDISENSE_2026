@@ -44,8 +44,8 @@ h1 {font-size:2.1rem !important;} h2 {font-size:1.45rem !important;}
 </style>
 """, unsafe_allow_html=True)
 
-STATUS_COLORS = {"Critical": "#ffd6d6", "Reorder": "#fff1c9", "OK": "#d9f2e0", "Overstock": "#dbe8ff"}
-STATUS_ORDER = ["Critical", "Reorder", "OK", "Overstock"]
+STATUS_COLORS = {"Critical": "#ffd6d6","Reorder": "#fff1c9","OK": "#d9f2e0","Overstock": "#dbe8ff","No sales": "#e5e7eb"}
+STATUS_ORDER = ["Critical","Reorder","OK","Overstock","No sales"]
 DEFAULT_RATING = {"Effective_Cost": 3, "Lead_Time": 5, "Credit_Days": 2, "Shelf_Life_Months": 2, "MOQ": 1}
 NEW_SUPPLIER_DEFAULTS = {"Unit_Cost": 0.0,"Lead_Time": 3.0,"Credit_Days": 30.0,"Shelf_Life_Months": 12.0, "MOQ": 10.0,}
 TEAL, NAVY, AMBER, RED, GREEN = "#087E8B", "#102A43", "#F0A202", "#D64545", "#2E9E5B"
@@ -220,29 +220,46 @@ def page_dashboard(data, status):
 # ----------------------------------------------------------------------------------------
 # SUPPLIER EVALUATION - building blocks
 # ----------------------------------------------------------------------------------------
+
 def clean_quotations(edited: pd.DataFrame, crit: list):
     """Validate supplier quotations before AHP/TOPSIS evaluation."""
     df = edited.copy()
+
     df = df[
         df["Supplier"].notna()
         & (df["Supplier"].astype(str).str.strip() != "")
     ]
+
     if len(df) < 2:
         return None, "Select at least two suppliers to compare."
+
     cols = [c["col"] for c in crit]
+
     for col in cols:
         df[col] = pd.to_numeric(df[col], errors="coerce")
+
     if df[cols].isna().any().any():
         return None, "Please fill every value for every supplier."
+
     if not np.isfinite(df[cols].to_numpy(dtype=float)).all():
         return None, "All quotation values must be finite numbers."
+
     for c in crit:
         values = df[c["col"]]
+
+        # Custom criteria can legitimately have zero or negative values.
+        if c["custom"]:
+            continue
+
+        # Payment credit can be zero, but not negative.
         if c["col"] == "Credit_Days":
             if (values < 0).any():
                 return None, "Payment credit cannot be negative."
+
+        # Standard operational criteria must be positive.
         elif (values <= 0).any():
             return None, f"{c['name']} must be greater than zero."
+
     return df[["Supplier"] + cols].reset_index(drop=True), None
 
 
