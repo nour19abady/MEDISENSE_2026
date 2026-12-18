@@ -1,34 +1,73 @@
 # MEDISENSE — Pharmacy Supplier Decision Support System
 
-Decision problem: a medicine will run out before the next delivery — **which supplier should we order from?**
-Techniques: **AHP** (criteria weights + consistency check) → **TOPSIS** (supplier ranking) → **Monte Carlo Simulation** (stock-out risk). Compared at the end.
+MEDISENSE helps pharmacy managers choose the most suitable medicine supplier when stock needs to be replenished.
 
-## Run
-```
+**Decision problem:** Which supplier should the pharmacy order from?
+
+## Decision-Making Techniques
+
+MEDISENSE uses two decision-making techniques:
+
+1. **AHP (Analytical Hierarchy Process):** Determines the importance weights of the selected criteria through pairwise comparisons and checks consistency using the Consistency Ratio (CR).
+2. **TOPSIS (Technique for Order Preference by Similarity to Ideal Solution):** Ranks suppliers based on their quotation values and the weights calculated by AHP.
+
+The system provides a recommendation while leaving the final purchasing decision to the pharmacy manager.
+
+## Main Features
+
+- Monitor medicine stock, demand, coverage days, and expiry.
+- Compare registered suppliers and newly added suppliers.
+- Evaluate suppliers using price, delivery time, payment credit, shelf life, minimum order quantity, and optional custom criteria.
+- Customize criteria importance through AHP pairwise comparisons.
+- Rank suppliers using TOPSIS.
+- Explore deterministic What-if scenarios, including changes in priorities, supplier delays, and supplier availability.
+- View detailed calculation steps.
+- Export supplier comparison results as CSV.
+
+## How to Run
+
+```bash
 pip install -r requirements.txt
 streamlit run app.py
 ```
-Tests (they reproduce the hand-solved Cefixime problem): `python -m pytest tests -q`
 
-## Structure
+## How to Run Tests
+
+```bash
+python -m pytest tests -q
 ```
-app.py                 Streamlit UI only (Dashboard, Supplier Evaluation, About)
-core/criteria.py       editable criteria (switch optional ones off, add your own)
-core/data.py           load + validate the workbook
-core/inventory.py      demand, coverage, reorder point, suggested quantity, expiry
-core/offers.py         effective unit cost at a given order quantity
-core/ahp.py            AHP matrix, weights, lambda max, CI, CR, presets
-core/topsis.py         TOPSIS (vector normalization)
-core/simulation.py     demand table / random-number intervals / manual run / Monte Carlo
-core/evaluation.py     TOPSIS + simulation + risk-adjusted cost + break-even
-data/                  Pharmacy_DSS_Dataset_v2.xlsx (synthetic; + Credit_Days, Shelf_Life_Months)
-tests/                 unit tests + app smoke tests
+
+## Project Structure
+
+```text
+app.py
+core/
+    ahp.py
+    criteria.py
+    data.py
+    inventory.py
+    topsis.py
+data/
+tests/
+docs/
 ```
+
 ## Data
-Synthetic. `Credit_Days` and `Shelf_Life_Months` were added by the team (supplier-level assumptions).
 
-## What the manager can change
-- Criteria: tick/untick Payment credit, Shelf life, Minimum order; add custom criteria (name + higher/lower is better).
-- Priorities: Quick (rate 1-5) or Detailed (pairwise, with consistency check).
-- Suppliers: choose registered ones, add new quotations, edit any value.
-- Data: upload your own Excel (sheets Medicines, Inventory, Sales, Suppliers); sidebar switch shows all calculation steps.
+The project uses a synthetic pharmacy dataset containing medicine, inventory, sales, and supplier quotation information.
+
+Credit days and shelf life are additional supplier quotation attributes. Default values are provided when these columns are missing from the uploaded workbook.
+
+## Supplier Evaluation
+
+The manager can:
+
+- Select the medicine requiring replenishment.
+- Set the desired stock coverage period and order quantity.
+- Compare at least two suppliers.
+- Add a new supplier using its quotation details, without requiring historical transaction data.
+- Select optional criteria and define custom criteria.
+- Set priorities using AHP pairwise comparisons.
+- Review the final TOPSIS ranking and recommendation.
+
+**Important:** MEDISENSE is a Decision Support System, not an automated purchasing system. The pharmacy manager makes the final decision.
