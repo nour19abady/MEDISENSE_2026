@@ -1,32 +1,149 @@
-# Presentation guide (10 slides required by the project description)
+# MEDISENSE — Presentation Guide
 
-| # | Slide | What to say / show |
-|---|---|---|
-| 1 | Company introduction | Pharmacy purchasing department; manager buys medicines under budget and stock-out risk. Data is **synthetic** (say it). 40 medicines, 4 suppliers, 90 days of sales. |
-| 2 | Business problem | Cefixime (high criticality) has 11 units = 2.8 days of stock; delivery takes 2–7 days depending on supplier. Which supplier? |
-| 3 | Alternatives | SUP001 Al-Shorouk, SUP002 Nile, SUP003 Delta, SUP004 Cairo (+ the manager can add a new one). |
-| 4 | Criteria | Effective cost (cost), Lead time (cost), Credit days (benefit), Shelf life (benefit), MOQ (cost). All come from a quotation, so a **new supplier with no history** can still be evaluated. |
-| 5 | Selected techniques | AHP for weights, TOPSIS for ranking, Monte Carlo simulation for risk. Why: AHP+TOPSIS taught as a pair (Type 2 DSS: supplier selection); simulation measures what TOPSIS cannot — uncertainty in demand. |
-| 6 | Calculations & results | Show the hand-solved case: AHP matrix → weights 0.242/0.446/0.121/0.129/0.062, CR = 0.002; TOPSIS closeness SUP001 0.733, SUP003 0.559, SUP002 0.426, SUP004 0.263; simulation table. |
-| 7 | **Live demo** | See script below. |
-| 8 | Comparison of techniques | TOPSIS = deterministic, multi-criteria, subjective weights. Simulation = probabilistic, money only. They disagree here → that is the insight (break-even). |
-| 9 | Final recommendation | Order from SUP001 unless a lost unit costs less than ~EGP 104 (≈7× margin); then SUP004. Manager decides. |
-| 10 | Limitations & conclusion | Synthetic data; credit/shelf life are assumptions; 90-day history, no seasonality; fixed lead times; lost-sale cost is an assumption. |
+## Slide 1 — Introduction
+MEDISENSE is a Pharmacy Supplier Decision Support System.
 
-## Live demo script (5 minutes)
-1. **Dashboard**: 9 critical medicines; point at Cefixime (coverage 2.8 days vs lead time 7).
-2. **Supplier Evaluation** → Cefixime (default). Quantity 116 is suggested; show that SUP004's 7% discount applies only because 116 ≥ 100.
-3. **Add a new supplier** in the last row of the table (name, price, lead, credit, shelf, MOQ) — no history needed.
-4. **AHP**: press *Inconsistent (demo)* → system rejects (CR 0.475). Press *Critical medicine* → CR 0.002, weights appear. Open "calculation steps".
-5. **TOPSIS** steps expander → SUP001 wins.
-6. **Simulation**: show P(stock-out): SUP001 4.5 % vs SUP004 100 %. Open the "by hand" expander (same algorithm as the lecture).
-7. **Comparison**: techniques disagree; read the break-even sentence. Move the "cost of a lost sale" slider to 8 → recommendation flips.
-8. **What-if**: demand +20 %, delay SUP004 by 2 days, or mark SUP001 unavailable.
+It helps pharmacy managers make better supplier selection decisions when medicines need replenishment.
 
-## Questions the doctor may ask
-- *Why is CR < 0.10?* Saaty's rule: above that, judgments are too contradictory to trust the weights. The system blocks the ranking.
-- *Why vector normalization?* Standard TOPSIS; confirm it is the method used in class.
-- *Why not ask the manager to compare suppliers in AHP?* AHP is used for criteria weights; supplier performance is measured numbers from the quotation, and TOPSIS ranks them. New suppliers have no history to judge.
-- *Where does credit/shelf life come from?* Added by us as synthetic quotation terms (disclosed).
-- *Is simulation's single run reliable?* The by-hand run is one replication (as in class); the system repeats it 10,000 times with the same random demand for every supplier.
-- *Is this AI?* No. Transparent formulas only.
+The project uses a synthetic pharmacy dataset for demonstration and evaluation.
+
+## Slide 2 — Business Problem
+Pharmacies must maintain medicine availability while considering supplier quotation conditions.
+
+The manager needs to select a supplier based on multiple criteria, not price alone.
+
+**Main question:** Which supplier is the most suitable for the medicine that needs replenishment?
+
+## Slide 3 — Alternatives
+The system compares available supplier quotations for the selected medicine.
+
+The manager can:
+- Select existing suppliers.
+- Add a new supplier.
+- Evaluate a new supplier even without historical transactions, using its quotation details.
+
+## Slide 4 — Decision Criteria
+The manager can evaluate suppliers using:
+
+| Criterion | Direction |
+|---|---|
+| Unit Cost | Lower is better |
+| Delivery Time | Lower is better |
+| Payment Credit Days | Higher is better |
+| Shelf Life (Months) | Higher is better |
+| Minimum Order Quantity (MOQ) | Lower is better |
+| Custom Criteria | Defined by the manager |
+
+The manager can activate optional criteria and add custom criteria when needed.
+
+## Slide 5 — Selected Techniques
+MEDISENSE uses two techniques:
+
+**AHP — Analytical Hierarchy Process**
+- Collects the manager's pairwise comparisons.
+- Calculates the relative importance of criteria.
+- Checks consistency using the Consistency Ratio (CR).
+- Accepts the judgments when CR is below 0.10.
+
+**TOPSIS — Technique for Order Preference by Similarity to Ideal Solution**
+- Evaluates supplier quotations using the selected criteria.
+- Uses AHP weights.
+- Calculates the relative closeness to the ideal solution.
+- Ranks suppliers from best to worst.
+
+## Slide 6 — Calculations and Results
+Demonstrate the decision process:
+
+1. Select a medicine and review its stock information.
+2. Review supplier quotations and order quantities.
+3. Compare the criteria using AHP.
+4. Review the consistency ratio and calculated weights.
+5. Run TOPSIS to rank the suppliers.
+6. Review the recommended supplier and estimated purchase cost.
+
+Use the live system results during the presentation. Do not use results from previous versions of the project.
+
+## Slide 7 — Live System Demonstration
+Suggested demonstration flow:
+
+1. Open the Dashboard and explain stock status, demand, and expiry monitoring.
+2. Open Supplier Evaluation and select a medicine.
+3. Review the suggested order quantity.
+4. Compare the available supplier quotations.
+5. Add a new supplier quotation to demonstrate that historical transactions are not required.
+6. Open AHP and demonstrate pairwise comparisons.
+7. Show the consistency ratio and criteria weights.
+8. Open TOPSIS results and explain the supplier ranking.
+9. Show the What-if section and demonstrate how changing priorities or supplier availability can affect the recommendation.
+
+## Slide 8 — What-if Analysis
+The system provides deterministic scenario analysis.
+
+The manager can explore:
+- Equal importance for all criteria.
+- Changing the importance of one criterion.
+- Increasing a supplier's delivery time.
+- Marking a supplier as unavailable.
+
+TOPSIS recalculates the ranking under the changed scenario.
+
+These scenarios help the manager understand how sensitive the recommendation is to different conditions.
+
+## Slide 9 — Recommendation
+MEDISENSE recommends the supplier with the highest TOPSIS closeness score.
+
+The recommendation considers:
+- The manager's priorities.
+- Supplier quotation values.
+- The selected criteria and their directions.
+
+The system supports the purchasing decision; the manager remains responsible for the final choice.
+
+## Slide 10 — Limitations and Conclusion
+
+**Limitations**
+- The demonstration dataset is synthetic.
+- Some supplier attributes, such as payment credit and shelf life, are assumptions in the sample data.
+- The ranking depends on the criteria and weights selected by the manager.
+- TOPSIS evaluates the available quotations and does not guarantee future supplier performance.
+- The system does not use AI or probabilistic simulation.
+
+**Conclusion**
+
+MEDISENSE combines AHP and TOPSIS in a practical decision support system to help pharmacy managers compare suppliers transparently and make more informed purchasing decisions.
+
+---
+
+## Questions the Doctor May Ask
+
+**Why did you choose AHP?**
+
+AHP helps the manager express the relative importance of decision criteria through pairwise comparisons and provides a consistency check.
+
+**Why did you choose TOPSIS?**
+
+TOPSIS ranks suppliers by comparing their performance with an ideal best and an ideal worst solution.
+
+**Why use AHP and TOPSIS together?**
+
+AHP calculates the criteria weights, while TOPSIS uses these weights to evaluate and rank the alternatives.
+
+**Why is CR below 0.10?**
+
+A CR below 0.10 indicates an acceptable level of consistency in the pairwise judgments.
+
+**Why don't you compare suppliers using AHP directly?**
+
+AHP is used to calculate criteria importance. TOPSIS evaluates supplier performance using the actual quotation values.
+
+**How can you evaluate a new supplier without transaction history?**
+
+The system evaluates the new supplier using its quotation details and the same selected criteria applied to other suppliers.
+
+**Is MEDISENSE an AI system?**
+
+No. It is a Decision Support System based on transparent AHP and TOPSIS mathematical methods.
+
+**Does the system make the final purchasing decision?**
+
+No. It provides a recommendation, while the pharmacy manager makes the final decision.
