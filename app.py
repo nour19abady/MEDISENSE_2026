@@ -313,7 +313,7 @@ def criteria_manager():
             name = f1.text_input("Name")
             direction = f2.selectbox("Better when it is", ["Higher", "Lower"])
             unit = f3.text_input("Unit (optional)")
-           start = f4.number_input("Starting value for all suppliers",min_value=0,value=0,step=1)
+            start = f4.number_input("Starting value for all suppliers",min_value=0,value=0,step=1)
             if st.form_submit_button("Add criterion"):
                 if not name.strip():
                     st.warning("Give the criterion a name.")
