@@ -1,7 +1,7 @@
 """Decision criteria: the manager can switch optional criteria off and add his own.
 
 A criterion = one column in the supplier quotation table.
-Price and Delivery time are required (the risk simulation needs them).
+Price and Delivery time are required for supplier comparison.
 """
 import copy
 import re
@@ -9,8 +9,8 @@ import re
 MAX_ACTIVE = 8   # AHP gets hard to answer honestly beyond ~8 criteria
 
 DEFAULT_CRITERIA = [
-    dict(col="Effective_Cost", name="Price", unit="EGP / unit", benefit=False, required=True, active=True, custom=False,
-         hint="Final price per unit after the supplier's offer"),
+   dict(col="Unit_Cost", name="Price", unit="EGP / unit", benefit=False, required=True, active=True, custom=False,
+        hint="Supplier's quoted price per unit"),
     dict(col="Lead_Time", name="Delivery time", unit="days", benefit=False, required=True, active=True, custom=False,
          hint="Days until the order arrives"),
     dict(col="Credit_Days", name="Payment credit", unit="days", benefit=True, required=False, active=True, custom=False,
