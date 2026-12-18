@@ -1,76 +1,137 @@
+
 """AHP: pairwise comparison matrix -> criteria weights -> consistency ratio (CR)."""
 import numpy as np
 
 # Saaty's Random Index by matrix size n
-RI = {1: 0.0, 2: 0.0, 3: 0.58, 4: 0.90, 5: 1.12, 6: 1.24, 7: 1.32, 8: 1.41, 9: 1.45, 10: 1.49}
+RI = {
+    1: 0.0, 2: 0.0, 3: 0.58, 4: 0.90, 5: 1.12,
+    6: 1.24, 7: 1.32, 8: 1.41, 9: 1.45, 10: 1.49
+}
+
 CR_LIMIT = 0.10
 
 
-def slider_to_ratio(s: int) -> float:
-    """UI slider -8..+8  ->  a_ij.  0 = equal, +k = row criterion is (k+1)x more important,
-    -k = column criterion is (k+1)x more important."""
-    return float(s + 1) if s >= 0 else 1.0 / float(-s + 1)
-
-
 def pair_indices(n: int):
+    """Return all unique criterion pairs (i, j), where i < j."""
     return [(i, j) for i in range(n) for j in range(i + 1, n)]
 
 
+def judgment_ratio(direction: str, strength: int) -> float:
+    """
+    Convert a pairwise answer into an AHP ratio.
+
+    direction:
+        'equal' -> both criteria are equally important
+        'first' -> first criterion is more important
+        'second' -> second criterion is more important
+
+    strength: Saaty scale from 2 to 9.
+    """
+    if direction == "equal":
+        return 1.0
+
+    if strength not in range(2, 10):
+        raise ValueError("Strength must be between 2 and 9.")
+
+    if direction == "first":
+        return float(strength)
+
+    if direction == "second":
+        return 1.0 / float(strength)
+
+    raise ValueError("Invalid comparison direction.")
+
+
 def build_matrix(n: int, judgments: dict) -> np.ndarray:
-    """judgments[(i, j)] = a_ij for i < j. Lower triangle = reciprocals."""
-    A = np.ones((n, n))
-    for (i, j), v in judgments.items():
-        A[i, j] = v
-        A[j, i] = 1.0 / v
-    return A
+    """
+    Build a reciprocal pairwise comparison matrix.
+
+    judgments[(i, j)] = a_ij for i < j.
+    The lower triangle is automatically filled with reciprocals.
+    """
+    matrix = np.ones((n, n), dtype=float)
+
+    for (i, j), value in judgments.items():
+        if not (0 <= i < j < n):
+            raise ValueError("Invalid criterion pair.")
+
+        if value <= 0:
+            raise ValueError("AHP judgments must be positive.")
+
+        matrix[i, j] = float(value)
+        matrix[j, i] = 1.0 / float(value)
+
+    return matrix
 
 
-def ahp(A: np.ndarray) -> dict:
-    n = A.shape[0]
-    col_sum = A.sum(axis=0)
-    normalized = A / col_sum
+def ahp(matrix: np.ndarray) -> dict:
+    """Calculate criteria weights and consistency ratio."""
+    n = matrix.shape[0]
+
+    if n == 0:
+        raise ValueError("At least one criterion is required.")
+
+    col_sum = matrix.sum(axis=0)
+    normalized = matrix / col_sum
     weights = normalized.mean(axis=1)
-    Aw = A @ weights
-    ratios = Aw / weights
-    lam = ratios.mean()
-    ci = (lam - n) / (n - 1) if n > 1 else 0.0
+
+    if n == 1:
+        lam = 1.0
+        ci = 0.0
+    else:
+        Aw = matrix @ weights
+        ratios = Aw / weights
+        lam = ratios.mean()
+        ci = (lam - n) / (n - 1)
+
     ri = RI.get(n, 1.49)
     cr = ci / ri if ri > 0 else 0.0
-    return {"col_sum": col_sum, "normalized": normalized, "weights": weights, "Aw": Aw,
-            "ratios": ratios, "lambda_max": lam, "CI": ci, "RI": ri, "CR": cr,
-            "consistent": cr < CR_LIMIT}
+
+    return {
+        "col_sum": col_sum,
+        "normalized": normalized,
+        "weights": weights,
+        "Aw": matrix @ weights,
+        "ratios": (matrix @ weights) / weights,
+        "lambda_max": lam,
+        "CI": ci,
+        "RI": ri,
+        "CR": cr,
+        "consistent": cr < CR_LIMIT
+    }
 
 
-def most_inconsistent_pair(A: np.ndarray, weights: np.ndarray):
-    """Pair (i, j) whose judgment deviates most from the implied ratio w_i / w_j."""
-    n = A.shape[0]
-    worst, worst_dev = None, -1.0
+def most_inconsistent_pair(matrix: np.ndarray, weights: np.ndarray):
+    """Find the pair whose judgment deviates most from the implied weight ratio."""
+    n = matrix.shape[0]
+    worst = None
+    worst_dev = -1.0
+
     for i, j in pair_indices(n):
-        dev = abs(np.log(A[i, j]) - np.log(weights[i] / weights[j]))
+        dev = abs(
+            np.log(matrix[i, j]) -
+            np.log(weights[i] / weights[j])
+        )
+
         if dev > worst_dev:
-            worst, worst_dev = (i, j), dev
+            worst = (i, j)
+            worst_dev = dev
+
     return worst
 
 
-def quick_matrix(ratings) -> np.ndarray:
-    """Quick mode: the manager rates each criterion 1-5. a_ij = r_i / r_j (always perfectly consistent)."""
-    r = np.asarray(ratings, dtype=float)
-    return r[:, None] / r[None, :]
-
-
-def level_text(s: int) -> str:
-    """Plain-language description of a slider value (no Saaty jargon)."""
-    words = {0: "equally important", 1: "slightly more important", 2: "a little more important",
-             3: "moderately more important", 4: "clearly more important", 5: "strongly more important",
-             6: "much more important", 7: "very strongly more important", 8: "extremely more important"}
-    return words[min(abs(int(s)), 8)]
-
-
-# Slider presets for the 5 criteria (Cost, Lead Time, Credit Days, Shelf Life, MOQ).
-# Order of pairs: (0,1) (0,2) (0,3) (0,4) (1,2) (1,3) (1,4) (2,3) (2,4) (3,4)
+# Example judgments for the five default criteria:
+# Price, Delivery time, Payment credit, Shelf life, Minimum order.
+# Values are direct AHP ratios, not slider positions.
 PRESETS = {
-    "Critical medicine (Lead Time first)": [-1, 1, 1, 3, 3, 2, 6, 0, 1, 1],
-    "Cost-driven": [2, 4, 4, 6, 1, 1, 2, 0, 1, 1],
-    "Balanced (all equal)": [0] * 10,
-    "Inconsistent (demo - will be rejected)": [4, -4, 0, 0, 4, 0, 0, 0, 0, 0],
+    "Critical medicine (Lead Time first)": [
+        0.5, 2, 2, 4, 4, 3, 7, 1, 2, 2
+    ],
+    "Cost-driven": [
+        3, 5, 5, 7, 2, 2, 3, 1, 2, 2
+    ],
+    "Balanced (all equal)": [1] * 10,
+    "Inconsistent (demo - will be rejected)": [
+        5, 0.2, 1, 1, 5, 1, 1, 1, 1, 1
+    ],
 }
