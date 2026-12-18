@@ -11,9 +11,7 @@ REQUIRED = {
                   "Criticality", "Lead_Time", "Safety_Stock"],
     "Inventory": ["Medicine_ID", "Current_Stock", "Expiry_Date"],
     "Sales": ["Medicine_ID", "Sale_Date", "Quantity_Sold"],
-    "Suppliers": ["Supplier_ID", "Supplier_Name", "Medicine_ID", "Unit_Cost", "Lead_Time",
-                  "Minimum_Order_Qty", "Offer_Type", "Offer_Min_Qty", "Discount_Pct",
-                  "Bonus_Free_Units", "Offer_Valid_Until"],
+   "Suppliers": ["Supplier_ID","Supplier_Name","Medicine_ID","Unit_Cost","Lead_Time","Minimum_Order_Qty"],
 }
 # Not in every workbook: filled with neutral defaults (the manager can edit them in the quotation table)
 OPTIONAL_DEFAULTS = {"Credit_Days": 30, "Shelf_Life_Months": 12}
@@ -53,7 +51,6 @@ def load_workbook(path=DATA_FILE) -> dict:
     data["_filled_defaults"] = notes
     data["Inventory"]["Expiry_Date"] = pd.to_datetime(data["Inventory"]["Expiry_Date"])
     data["Sales"]["Sale_Date"] = pd.to_datetime(data["Sales"]["Sale_Date"])
-    data["Suppliers"]["Offer_Valid_Until"] = pd.to_datetime(data["Suppliers"]["Offer_Valid_Until"])
     problems = validate(data)
     if problems:
         raise ValueError("; ".join(problems))
