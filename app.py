@@ -405,21 +405,26 @@ def supplier_section(data, mid, crit):
                     else NEW_SUPPLIER_DEFAULTS.get(c["col"], 0)
                 )
 
-                is_price = c["col"] == "Unit_Cost"
-                min_value = (
-                    0.0 if is_price or c["col"] == "Credit_Days" or c["custom"]
-                    else 1
-                )
+               is_price = c["col"] == "Unit_Cost"
 
-                vals[c["col"]] = col.number_input(
-                    label(c),
-                    min_value=min_value,
-                    value=float(start),
-                    step=0.01 if is_price else 1.0,
-                    format="%.2f" if is_price else "%d",
-                    key=f"ns_{mid}_{c['col']}"
-                )
-
+if is_price:
+    vals[c["col"]] = col.number_input(
+        label(c),
+        min_value=0.0,
+        value=float(start),
+        step=0.01,
+        format="%.2f",
+        key=f"ns_{mid}_{c['col']}"
+    )
+else:
+    vals[c["col"]] = col.number_input(
+        label(c),
+        min_value=0,
+        value=int(start),
+        step=1,
+        format="%d",
+        key=f"ns_{mid}_{c['col']}"
+    )
             if st.form_submit_button("Add supplier"):
                 if not n.strip():
                     st.warning("Give the supplier a name.")
