@@ -3,63 +3,12 @@ import numpy as np
 import pandas as pd
 
 from . import criteria as C
-from .simulation import monte_carlo
 from .topsis import topsis
 
 # Defaults kept as constants (tests, simple callers)
 CRITERIA = [c["name"] for c in C.DEFAULT_CRITERIA]
 CRITERIA_COLS = [c["col"] for c in C.DEFAULT_CRITERIA]
 IS_BENEFIT = [c["benefit"] for c in C.DEFAULT_CRITERIA]   # cost, cost, benefit, benefit, cost
-
-
-def evaluate(offers: pd.DataFrame, weights, order_qty: int, stock: float, daily_demand,
-             unit_margin: float, penalty_mult: float = 1.0, n_sims: int = 10000, seed: int = 42,
-             demand_mult: float = 1.0, delay: dict = None, exclude: list = None,
-             criteria: list = None) -> dict:
-    """offers: Supplier + one column per active criterion. delay: {supplier: extra lead-time days}."""
-    crit = C.active(criteria) if criteria else C.default_criteria()
-    cols = [c["col"] for c in crit]
-    benefit = [c["benefit"] for c in crit]
-    df = offers.copy().reset_index(drop=True)
-    if exclude:
-        df = df[~df["Supplier"].isin(exclude)].reset_index(drop=True)
-    if df.empty:
-        raise ValueError("No supplier left to evaluate.")
-    for s, d in (delay or {}).items():
-        df.loc[df["Supplier"] == s, "Lead_Time"] += d
-
-    # Each supplier's real order quantity respects its minimum order (if that criterion is used)
-    if "MOQ" in df.columns:
-        df["Order_Qty"] = np.maximum(int(order_qty), df["MOQ"].astype(int))
-    else:
-        df["Order_Qty"] = int(order_qty)
-
-    t = topsis(df[cols].to_numpy(float), weights, benefit)
-    df["TOPSIS_Score"] = t["closeness"]
-    df["TOPSIS_Rank"] = t["rank"]
-
-    sim = monte_carlo(daily_demand, dict(zip(df["Supplier"], df["Lead_Time"])), stock,
-                      n=n_sims, seed=seed, demand_mult=demand_mult)
-    df = df.merge(sim, on="Supplier")
-    penalty_per_unit = unit_margin * penalty_mult
-    df["Purchase_Cost"] = df["Effective_Cost"] * df["Order_Qty"]
-    df["Expected_Loss"] = df["Expected_Shortage"] * penalty_per_unit
-    df["Total_Risk_Cost"] = df["Purchase_Cost"] + df["Expected_Loss"]
-    df["Risk_Rank"] = df["Total_Risk_Cost"].rank(method="min").astype(int)
-
-    top = df.loc[df["TOPSIS_Rank"] == 1].iloc[0]
-    safe = df.loc[df["Risk_Rank"] == 1].iloc[0]
-    break_even = None
-    if top["Supplier"] != safe["Supplier"]:
-        dc = top["Purchase_Cost"] - safe["Purchase_Cost"]         # extra money TOPSIS winner costs
-        ds = safe["Expected_Shortage"] - top["Expected_Shortage"]  # extra shortage of risk winner
-        if ds > 0 and dc > 0:
-            break_even = dc / ds                                   # EGP per lost unit
-    return {"table": df, "topsis": t, "topsis_winner": top["Supplier"],
-            "risk_winner": safe["Supplier"], "break_even_per_unit": break_even,
-            "penalty_per_unit": penalty_per_unit, "criteria": crit}
-
-
 # ---------------------------------------------------------------- insights for non-technical users
 def performance_scores(df: pd.DataFrame, crit: list) -> pd.DataFrame:
     """0-100 per supplier and criterion: 100 = best offer on that criterion, 0 = worst."""
