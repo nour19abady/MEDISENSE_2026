@@ -16,7 +16,9 @@ def medicine_status(data: dict) -> pd.DataFrame:
             Overstock if coverage > 90 days, else OK
     """
     sales, inv, med = data["Sales"], data["Inventory"], data["Medicines"]
-    n_days = sales["Sale_Date"].nunique()
+    n_days = (
+    sales["Sale_Date"].max() - sales["Sale_Date"].min()
+    ).days + 1
     demand = (sales.groupby("Medicine_ID")["Quantity_Sold"].sum() / n_days).rename("Avg_Daily_Demand")
     stock = inv.groupby("Medicine_ID")["Current_Stock"].sum().rename("Current_Stock")
     t = med.set_index("Medicine_ID").join(demand).join(stock)
@@ -28,6 +30,8 @@ def medicine_status(data: dict) -> pd.DataFrame:
     t["Unit_Margin"] = t["Selling_Price"] - t["Unit_Cost"]
 
     def flag(r):
+        if r["Avg_Daily_Demand"] <= 0:
+            return "No sales"
         if r["Coverage_Days"] < r["Lead_Time"]:
             return "Critical"
         if r["Current_Stock"] < r["Reorder_Point"]:
@@ -50,4 +54,4 @@ def suggested_order_qty(avg_daily_demand: float, current_stock: float,
 def expiring_batches(data: dict, as_of: pd.Timestamp, days: int) -> pd.DataFrame:
     inv = data["Inventory"].copy()
     inv["Days_To_Expiry"] = (inv["Expiry_Date"] - as_of).dt.days
-    return inv[inv["Days_To_Expiry"] <= days].sort_values("Days_To_Expiry")
+  return inv[ inv["Days_To_Expiry"].between(0, days) ].sort_values("Days_To_Expiry")
