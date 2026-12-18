@@ -17,7 +17,7 @@ DEFAULT_CRITERIA = [
          hint="How many days you can wait before paying"),
     dict(col="Shelf_Life_Months", name="Shelf life", unit="months", benefit=True, required=False, active=True, custom=False,
          hint="Months before expiry when the goods arrive"),
-    dict(col="MOQ", name="Minimum order", unit="units", benefit=False, required=False, active=True, custom=False,
+   dict(col="MOQ", name="Minimum order", unit="units",benefit=False, required=True, active=True, custom=False,
          hint="Smallest quantity the supplier accepts"),
 ]
 
