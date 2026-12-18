@@ -735,7 +735,7 @@ def fmt_list(items):
     return ", ".join(items[:-1]) + " and " + items[-1] if len(items) > 1 else (items[0] if items else "")
 
 
-def recommendation(base, tbl, crit, weights, qty):
+def recommendation(base, tbl, crit, weights):
     ex = explain(tbl, crit, weights)
     tw = base["winner"]
     r = tbl.set_index("Supplier").loc[tw]
@@ -744,8 +744,8 @@ def recommendation(base, tbl, crit, weights, qty):
     st.markdown(
         f"""<div class="reco"><h2>🏆 Recommended: {tw}
         <span class="pill" style="background:{color};color:#fff;">{strength}</span></h2>
-        <p>Price EGP {r.Effective_Cost:,.2f} · delivery {r.Lead_Time:g} days · TOPSIS score {r.TOPSIS_Score:.3f}
-        · order {int(qty)} units (≈ EGP {r.Effective_Cost * qty:,.0f})</p></div>""",
+       <p>Price EGP {r.Unit_Cost:,.2f} · delivery {r.Lead_Time:g} days · TOPSIS score {r.TOPSIS_Score:.3f}
+· order {int(r.Order_Qty)} units (≈ EGP {r.Estimated_Purchase_Cost:,.0f})</p></div>""",
         unsafe_allow_html=True)
 
     why = []
