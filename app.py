@@ -268,10 +268,10 @@ def clean_quotations(edited: pd.DataFrame, crit: list):
         if col != "Unit_Cost" and (values % 1 != 0).any():
             return None, f"{c['name']} must be a whole number."
 
-        # Credit Days can be zero; other criteria must be positive
-        if col != "Credit_Days" and (values <= 0).any():
+         # Credit Days and custom criteria can be zero.
+        # Other built-in criteria must be positive.
+        if col != "Credit_Days" and not c["custom"] and (values <= 0).any():
             return None, f"{c['name']} must be greater than zero."
-
     # 7. Validate MOQ independently if it is not an active criterion
     if "MOQ" not in cols:
         if (df["MOQ"] <= 0).any():
