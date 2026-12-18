@@ -54,4 +54,4 @@ def suggested_order_qty(avg_daily_demand: float, current_stock: float,
 def expiring_batches(data: dict, as_of: pd.Timestamp, days: int) -> pd.DataFrame:
     inv = data["Inventory"].copy()
     inv["Days_To_Expiry"] = (inv["Expiry_Date"] - as_of).dt.days
-  return inv[ inv["Days_To_Expiry"].between(0, days) ].sort_values("Days_To_Expiry")
+    return inv[ inv["Days_To_Expiry"].between(0, days) ].sort_values("Days_To_Expiry")
