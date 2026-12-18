@@ -14,7 +14,7 @@ from core import ahp as A
 from core import criteria as C
 from core import data as D
 from core import inventory as I
-from core import offers as O
+
 
 st.set_page_config(page_title="MEDISENSE", page_icon="💊", layout="wide")
 
@@ -47,7 +47,7 @@ h1 {font-size:2.1rem !important;} h2 {font-size:1.45rem !important;}
 STATUS_COLORS = {"Critical": "#ffd6d6", "Reorder": "#fff1c9", "OK": "#d9f2e0", "Overstock": "#dbe8ff"}
 STATUS_ORDER = ["Critical", "Reorder", "OK", "Overstock"]
 DEFAULT_RATING = {"Effective_Cost": 3, "Lead_Time": 5, "Credit_Days": 2, "Shelf_Life_Months": 2, "MOQ": 1}
-NEW_SUPPLIER_DEFAULTS = {"Effective_Cost": 0.0, "Lead_Time": 3.0, "Credit_Days": 30.0, "Shelf_Life_Months": 12.0, "MOQ": 10.0}
+NEW_SUPPLIER_DEFAULTS = {"Unit_Cost": 0.0,"Lead_Time": 3.0,"Credit_Days": 30.0,"Shelf_Life_Months": 12.0, "MOQ": 10.0,}
 TEAL, NAVY, AMBER, RED, GREEN = "#087E8B", "#102A43", "#F0A202", "#D64545", "#2E9E5B"
 
 
@@ -220,10 +220,13 @@ def page_dashboard(data, status):
 # ----------------------------------------------------------------------------------------
 # SUPPLIER EVALUATION - building blocks
 # ----------------------------------------------------------------------------------------
-def clean_offers(edited: pd.DataFrame, crit: list):
-    """Validate the quotation table. Returns (clean df, error message)."""
+def clean_quotations(edited: pd.DataFrame, crit: list):
+    """Validate supplier quotations before AHP/TOPSIS evaluation."""
     df = edited.copy()
-    df = df[df["Supplier"].notna() & (df["Supplier"].astype(str).str.strip() != "")]
+    df = df[
+        df["Supplier"].notna()
+        & (df["Supplier"].astype(str).str.strip() != "")
+    ]
     if len(df) < 2:
         return None, "Select at least two suppliers to compare."
     cols = [c["col"] for c in crit]
@@ -231,14 +234,14 @@ def clean_offers(edited: pd.DataFrame, crit: list):
         df[col] = pd.to_numeric(df[col], errors="coerce")
     if df[cols].isna().any().any():
         return None, "Please fill every value for every supplier."
+    if not np.isfinite(df[cols].to_numpy(dtype=float)).all():
+        return None, "All quotation values must be finite numbers."
     for c in crit:
-        if c["custom"]:
-            if (df[c["col"]] < 0).any():
-                return None, f"{c['name']} cannot be negative."
-        elif c["col"] == "Credit_Days":
-            if (df[c["col"]] < 0).any():
+        values = df[c["col"]]
+        if c["col"] == "Credit_Days":
+            if (values < 0).any():
                 return None, "Payment credit cannot be negative."
-        elif (df[c["col"]] <= 0).any():
+        elif (values <= 0).any():
             return None, f"{c['name']} must be greater than zero."
     return df[["Supplier"] + cols].reset_index(drop=True), None
 
@@ -282,68 +285,139 @@ def criteria_manager():
                     ss["custom_default"][new["col"]] = float(start)
                     st.rerun()
 
-
-def supplier_section(data, mid, qty, asof, crit):
-    """Pick registered suppliers, add new ones, tweak values. Returns the clean table or None."""
+def supplier_section(data, mid, crit):
+    """Load registered supplier quotations and allow adding new suppliers."""
     ss = st.session_state
     active = C.active(crit)
-    reg = O.offers_table(data, mid, qty, asof)
+
+    reg = data["Suppliers"].query("Medicine_ID == @mid").copy()
+
+    reg["Supplier"] = (
+        reg["Supplier_ID"].astype(str)
+        + " - "
+        + reg["Supplier_Name"].astype(str).str.split().str[0]
+    )
+
+    reg = reg.rename(columns={"Unit_Cost": "Unit_Cost"})
+    reg["Credit_Days"] = reg.get("Credit_Days", 30)
+    reg["Shelf_Life_Months"] = reg.get("Shelf_Life_Months", 12)
+    reg["MOQ"] = reg["Minimum_Order_Qty"]
+
     for c in active:
         if c["col"] not in reg.columns:
             reg[c["col"]] = ss["custom_default"].get(c["col"], 0.0)
+
     new_rows = ss["new_sup"].setdefault(mid, [])
     new = pd.DataFrame(new_rows) if new_rows else pd.DataFrame(columns=["Supplier"])
+
     for c in active:
         if c["col"] not in new.columns:
-            new[c["col"]] = ss["custom_default"].get(c["col"], 0.0)
-    if len(new):
-        new["Offer_Note"] = "Added by you"
-    pool = pd.concat([reg, new], ignore_index=True) if len(new) else reg
+            new[c["col"]] = (
+                ss["custom_default"].get(c["col"], 0.0)
+                if c["custom"]
+                else NEW_SUPPLIER_DEFAULTS.get(c["col"], 0.0)
+            )
+
+    pool = pd.concat([reg, new], ignore_index=True)
 
     names = pool["Supplier"].tolist()
-    chosen = st.multiselect("Suppliers to compare", names, default=names,
-                            help="Registered suppliers for this medicine, plus any you add below.")
+
+    chosen = st.multiselect(
+        "Suppliers to compare",
+        names,
+        default=names,
+        help="Registered suppliers for this medicine, plus any you add below."
+    )
 
     with st.expander("➕ Add a new supplier quotation"):
-        st.caption("No history needed — just what the supplier quoted you. Enter the **final price per unit** "
-                   "for the order quantity above (after any discount).")
+        st.caption(
+            "Enter the supplier's quoted price per unit and delivery details."
+        )
+
         with st.form(f"add_sup_{mid}", clear_on_submit=True):
             n = st.text_input("Supplier name")
             cols = st.columns(len(active))
             vals = {}
+
             for col, c in zip(cols, active):
-                start = ss["custom_default"].get(c["col"], 0.0) if c["custom"] else NEW_SUPPLIER_DEFAULTS.get(c["col"], 0.0)
-                vals[c["col"]] = col.number_input(label(c), min_value=0.0, value=float(start), key=f"ns_{mid}_{c['col']}")
+                start = (
+                    ss["custom_default"].get(c["col"], 0.0)
+                    if c["custom"]
+                    else NEW_SUPPLIER_DEFAULTS.get(c["col"], 0.0)
+                )
+
+                vals[c["col"]] = col.number_input(
+                    label(c),
+                    min_value=0.0,
+                    value=float(start),
+                    key=f"ns_{mid}_{c['col']}"
+                )
+
             if st.form_submit_button("Add supplier"):
                 if not n.strip():
                     st.warning("Give the supplier a name.")
-                elif n.strip() in names:
-                    st.warning("This name already exists.")
-                elif vals["Effective_Cost"] <= 0 or vals["Lead_Time"] <= 0:
+
+                elif n.strip().lower() in [x.lower() for x in names]:
+                    st.warning("This supplier already exists.")
+
+                elif vals["Unit_Cost"] <= 0 or vals["Lead_Time"] <= 0:
                     st.warning("Price and delivery time must be above zero.")
+
                 else:
-                    ss["new_sup"][mid].append({"Supplier": n.strip(), **vals})
+                    ss["new_sup"][mid].append({
+                        "Supplier": n.strip(),
+                        **vals
+                    })
                     st.rerun()
-        if new_rows and st.button("Remove the suppliers I added", key=f"clr_{mid}"):
+
+        if new_rows and st.button(
+            "Remove the suppliers I added",
+            key=f"clr_{mid}"
+        ):
             ss["new_sup"][mid] = []
             st.rerun()
 
     sel = pool[pool["Supplier"].isin(chosen)].reset_index(drop=True)
+
     if len(sel) < 2:
         st.warning("Select at least two suppliers to compare.")
         return None
-    cols = ["Supplier"] + [c["col"] for c in active] + (["Offer_Note"] if "Offer_Note" in sel.columns else [])
-    cfg = {"Supplier": st.column_config.TextColumn("Supplier", disabled=True),
-           "Offer_Note": st.column_config.TextColumn("Offer applied", disabled=True)}
+
+    cols = ["Supplier"] + [c["col"] for c in active]
+
+    cfg = {
+        "Supplier": st.column_config.TextColumn(
+            "Supplier",
+            disabled=True
+        )
+    }
+
     for c in active:
-        cfg[c["col"]] = st.column_config.NumberColumn(label(c), help=c["hint"])
-    st.caption("Values are editable — correct a quotation here and everything updates.")
-    key = f"ed_{mid}_{qty}_{'|'.join(chosen)}_{'|'.join(c['col'] for c in active)}"
-    edited = st.data_editor(sel[cols], hide_index=True, width="stretch", column_config=cfg, key=key)
-    clean, err = clean_offers(edited, active)
+        cfg[c["col"]] = st.column_config.NumberColumn(
+            label(c),
+            help=c["hint"]
+        )
+
+    st.caption(
+        "Values are editable. Update the supplier quotation before comparing."
+    )
+
+    key = f"ed_{mid}_{'|'.join(chosen)}_{'|'.join(c['col'] for c in active)}"
+
+    edited = st.data_editor(
+        sel[cols],
+        hide_index=True,
+        width="stretch",
+        column_config=cfg,
+        key=key
+    )
+
+    clean, err = clean_quotations(edited, active)
+
     if err:
         st.error(err)
         return None
+
     return clean
 
 
@@ -864,7 +938,7 @@ def page_evaluation(data, status):
     st.subheader("2 · Suppliers")
     criteria_manager()
     crit = C.active(ss["criteria"])
-    clean = supplier_section(data, mid, qty, asof, ss["criteria"])
+    clean = supplier_section(data, mid, ss["criteria"])
     if clean is None:
         return
 
