@@ -405,7 +405,7 @@ def supplier_section(data, mid, crit):
                     else NEW_SUPPLIER_DEFAULTS.get(c["col"], 0)
                 )
 
-             is_price = c["col"] == "Unit_Cost"
+                is_price = c["col"] == "Unit_Cost"
 
                 if is_price:
                     vals[c["col"]] = col.number_input(
