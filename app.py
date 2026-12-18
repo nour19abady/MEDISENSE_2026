@@ -347,68 +347,230 @@ def supplier_section(data, mid, qty, asof, crit):
     return clean
 
 
+
 def importance_section(crit):
-    """Returns (weights, matrix, ahp_result) or None if the answers contradict each other."""
+    """Pairwise AHP comparison and consistency check."""
+
     ss = st.session_state
     act = C.active(crit)
     n = len(act)
-    mode = st.radio("How would you like to set priorities?",
-                    ["⚡ Quick — rate each criterion", "⚖️ Detailed — compare two at a time"],
-                    horizontal=True, key="ahp_mode")
-    if mode.startswith("⚡"):
-        st.caption("1 = hardly matters · 3 = matters · 5 = decisive")
-        cols = st.columns(min(n, 5))
-        ratings = []
-        for k, c in enumerate(act):
-            ss.setdefault(f"imp_{c['col']}", DEFAULT_RATING.get(c["col"], 3))
-            with cols[k % len(cols)]:
-                ratings.append(st.select_slider(c["name"], [1, 2, 3, 4, 5], key=f"imp_{c['col']}", help=c["hint"]))
-        M = A.quick_matrix(ratings)
-    else:
-        st.caption("For each pair, slide towards the one that matters more. Middle = equally important.")
-        default_cols = [d["col"] for d in C.DEFAULT_CRITERIA]
-        preset = dict(zip([(default_cols[i], default_cols[j]) for i, j in A.pair_indices(5)],
-                          A.PRESETS["Critical medicine (Lead Time first)"]))
 
-        def reset(values=None):
-            for i, j in A.pair_indices(n):
-                key = f"ahp_{act[i]['col']}__{act[j]['col']}"
-                ss[key] = (values or {}).get((act[i]["col"], act[j]["col"]), 0)
+    # All possible criterion pairs
+    pairs = A.pair_indices(n)
 
-        b1, b2 = st.columns(2)
-        b1.button("Reset: all equal", on_click=reset, width="stretch")
-        b2.button("Example: delivery speed first", on_click=reset, args=(preset,), width="stretch",
-                  help="Delivery time ≻ Price ≻ Shelf life / Payment credit ≻ Minimum order")
-        cols = st.columns(2)
-        judg = {}
-        for k, (i, j) in enumerate(A.pair_indices(n)):
-            key = f"ahp_{act[i]['col']}__{act[j]['col']}"
-            ss.setdefault(key, preset.get((act[i]["col"], act[j]["col"]), 0))
-            with cols[k % 2]:
-                s = st.slider(f"{act[i]['name']}  ⟷  {act[j]['name']}", -8, 8, key=key)
-                judg[(i, j)] = A.slider_to_ratio(s)
-                if s == 0:
-                    st.caption("Equally important")
+    # Convert the example preset ratios into UI answers
+    default_cols = [d["col"] for d in C.DEFAULT_CRITERIA]
+
+    preset_ratios = dict(
+        zip(
+            [(default_cols[i], default_cols[j])
+             for i, j in A.pair_indices(len(default_cols))],
+            A.PRESETS["Critical medicine (Lead Time first)"]
+        )
+    )
+
+    def preset_answer(ratio):
+        if ratio == 1:
+            return "Equally important", 2
+        elif ratio > 1:
+            return "First criterion is more important", int(round(ratio))
+        else:
+            return "Second criterion is more important", int(round(1 / ratio))
+
+    # Initialize comparison answers
+    for i, j in pairs:
+        first = act[i]["col"]
+        second = act[j]["col"]
+
+        direction_key = f"ahp_direction_{first}_{second}"
+        strength_key = f"ahp_strength_{first}_{second}"
+
+        ratio = preset_ratios.get((first, second), 1)
+        direction, strength = preset_answer(ratio)
+
+        ss.setdefault(direction_key, direction)
+        ss.setdefault(strength_key, strength)
+
+    # Reset buttons
+    def reset_equal():
+        for i, j in pairs:
+            first = act[i]["col"]
+            second = act[j]["col"]
+
+            ss[f"ahp_direction_{first}_{second}"] = "Equally important"
+            ss[f"ahp_strength_{first}_{second}"] = 2
+
+    def reset_example():
+        for i, j in pairs:
+            first = act[i]["col"]
+            second = act[j]["col"]
+
+            ratio = preset_ratios.get((first, second), 1)
+            direction, strength = preset_answer(ratio)
+
+            ss[f"ahp_direction_{first}_{second}"] = direction
+            ss[f"ahp_strength_{first}_{second}"] = strength
+
+    st.markdown("### Compare the importance of criteria")
+
+    st.caption(
+        "Compare two criteria at a time. "
+        "Choose which criterion is more important, then select the importance level."
+    )
+
+    b1, b2 = st.columns(2)
+
+    b1.button(
+        "Reset: all equal",
+        on_click=reset_equal,
+        width="stretch"
+    )
+
+    b2.button(
+        "Example: delivery speed first",
+        on_click=reset_example,
+        width="stretch"
+    )
+
+    judg = {}
+
+    for k, (i, j) in enumerate(pairs):
+
+        first = act[i]
+        second = act[j]
+
+        first_name = first["name"]
+        second_name = second["name"]
+
+        first_col = first["col"]
+        second_col = second["col"]
+
+        direction_key = f"ahp_direction_{first_col}_{second_col}"
+        strength_key = f"ahp_strength_{first_col}_{second_col}"
+
+        with st.container(border=True):
+
+            st.markdown(f"**Comparison {k + 1} of {len(pairs)}**")
+
+            st.markdown(
+                f"Which criterion is more important: "
+                f"**{first_name}** or **{second_name}**?"
+            )
+
+            direction = st.radio(
+                "Choose your answer",
+                options=[
+                    "Equally important",
+                    "First criterion is more important",
+                    "Second criterion is more important"
+                ],
+                key=direction_key,
+                horizontal=False,
+                label_visibility="collapsed"
+            )
+
+            if direction == "Equally important":
+
+                judg[(i, j)] = 1.0
+
+                st.caption(
+                    f"{first_name} and {second_name} have equal importance."
+                )
+
+            else:
+
+                strength = st.selectbox(
+                    "How much more important?",
+                    options=list(range(2, 10)),
+                    key=strength_key,
+                    format_func=lambda x: {
+                        2: "2 - Equal to moderate importance",
+                        3: "3 - Moderate importance",
+                        4: "4 - Moderate to strong importance",
+                        5: "5 - Strong importance",
+                        6: "6 - Strong to very strong importance",
+                        7: "7 - Very strong importance",
+                        8: "8 - Very strong to extreme importance",
+                        9: "9 - Extreme importance"
+                    }[x]
+                )
+
+                if direction == "First criterion is more important":
+
+                    judg[(i, j)] = A.judgment_ratio(
+                        "first", strength
+                    )
+
+                    st.caption(
+                        f"{first_name} is {strength} times more important."
+                    )
+
                 else:
-                    st.caption(f"**{act[i]['name'] if s > 0 else act[j]['name']}** is {A.level_text(s)}")
-        M = A.build_matrix(n, judg)
 
+                    judg[(i, j)] = A.judgment_ratio(
+                        "second", strength
+                    )
+
+                    st.caption(
+                        f"{second_name} is {strength} times more important."
+                    )
+
+    # Build the reciprocal comparison matrix
+    M = A.build_matrix(n, judg)
+
+    # Calculate AHP
     res = A.ahp(M)
     w = res["weights"]
+
     c1, c2 = st.columns([3, 2])
+
     with c1:
+
         order = np.argsort(w)
-        fig = go.Figure(go.Bar(x=w[order], y=[act[i]["name"] for i in order], orientation="h",
-                               text=[f"{w[i]:.0%}" for i in order], marker_color=TEAL))
-        fig.update_layout(title="Your priorities", height=60 + 42 * n, margin=dict(t=40, b=5, l=5, r=5),
-                          template="plotly_white", xaxis=dict(visible=False))
+
+        fig = go.Figure(
+            go.Bar(
+                x=w[order],
+                y=[act[i]["name"] for i in order],
+                orientation="h",
+                text=[f"{w[i]:.1%}" for i in order],
+                marker_color=TEAL
+            )
+        )
+
+        fig.update_layout(
+            title="Your criteria priorities",
+            height=60 + 42 * n,
+            margin=dict(t=40, b=5, l=5, r=5),
+            template="plotly_white",
+            xaxis=dict(visible=False)
+        )
+
         st.plotly_chart(fig, width="stretch")
+
     with c2:
+
+        st.metric("Consistency Ratio (CR)", f"{res['CR']:.4f}")
+
         if res["consistent"]:
-            st.success("✅ Your answers are consistent.")
+
+            st.success(
+                "Your comparisons are consistent. You can continue."
+            )
+
         else:
+
             i, j = A.most_inconsistent_pair(M, w)
-            st.error(f"Your answers contradict each other. Please re-check **{act[i]['name']} vs {act[j]['name']}** first.")
+
+            st.error(
+                f"Your comparisons are inconsistent. "
+                f"Please review {act[i]['name']} vs {act[j]['name']}."
+            )
+
+            st.caption(
+                "AHP requires CR to be less than 0.10."
+            )
+
     return (w, M, res) if res["consistent"] else None
 
 
