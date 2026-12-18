@@ -305,11 +305,13 @@ def criteria_manager():
                     ss["custom_default"][new["col"]] = float(start)
                     st.rerun()
 
+
 def supplier_section(data, mid, crit):
-    """Load registered supplier quotations and allow adding new suppliers."""
+    """Load supplier quotations and allow adding new suppliers."""
     ss = st.session_state
     active = C.active(crit)
 
+    # 1. Registered suppliers
     reg = data["Suppliers"].query("Medicine_ID == @mid").copy()
 
     reg["Supplier"] = (
@@ -318,25 +320,29 @@ def supplier_section(data, mid, crit):
         + reg["Supplier_Name"].astype(str).str.split().str[0]
     )
 
-    reg = reg.rename(columns={"Unit_Cost": "Unit_Cost"})
     reg["Credit_Days"] = reg.get("Credit_Days", 30)
     reg["Shelf_Life_Months"] = reg.get("Shelf_Life_Months", 12)
     reg["MOQ"] = reg["Minimum_Order_Qty"]
 
     for c in active:
         if c["col"] not in reg.columns:
-            reg[c["col"]] = ss["custom_default"].get(c["col"], 0.0)
+            reg[c["col"]] = ss["custom_default"].get(c["col"], 0)
 
+    # 2. Previously added suppliers
     new_rows = ss["new_sup"].setdefault(mid, [])
     new = pd.DataFrame(new_rows) if new_rows else pd.DataFrame(columns=["Supplier"])
 
     for c in active:
         if c["col"] not in new.columns:
             new[c["col"]] = (
-                ss["custom_default"].get(c["col"], 0.0)
+                ss["custom_default"].get(c["col"], 0)
                 if c["custom"]
-                else NEW_SUPPLIER_DEFAULTS.get(c["col"], 0.0)
+                else NEW_SUPPLIER_DEFAULTS.get(c["col"], 0)
             )
+
+    # MOQ is always needed for order quantity, even when not an AHP/TOPSIS criterion.
+    if "MOQ" not in new.columns:
+        new["MOQ"] = NEW_SUPPLIER_DEFAULTS["MOQ"]
 
     pool = pd.concat([reg, new], ignore_index=True)
 
@@ -349,33 +355,49 @@ def supplier_section(data, mid, crit):
         help="Registered suppliers for this medicine, plus any you add below."
     )
 
+    # 3. Add a new supplier
     with st.expander("➕ Add a new supplier quotation"):
-        st.caption(
-            "Enter the supplier's quoted price per unit and delivery details."
-        )
+        st.caption("Enter the supplier's quotation and delivery details.")
+
+        # MOQ must be entered even when it is not selected as a criterion.
+        input_criteria = active.copy()
+
+        if "MOQ" not in [c["col"] for c in input_criteria]:
+            input_criteria.append({
+                "col": "MOQ",
+                "name": "Minimum order",
+                "unit": "units",
+                "custom": False,
+                "hint": "Minimum quantity accepted by the supplier"
+            })
 
         with st.form(f"add_sup_{mid}", clear_on_submit=True):
             n = st.text_input("Supplier name")
-            cols = st.columns(len(active))
+            input_cols = st.columns(len(input_criteria))
             vals = {}
 
-            for col, c in zip(cols, active):
+            for col, c in zip(input_cols, input_criteria):
                 start = (
-                    ss["custom_default"].get(c["col"], 0.0)
+                    ss["custom_default"].get(c["col"], 0)
                     if c["custom"]
-                    else NEW_SUPPLIER_DEFAULTS.get(c["col"], 0.0)
+                    else NEW_SUPPLIER_DEFAULTS.get(c["col"], 0)
                 )
 
-               is_price = c["col"] == "Unit_Cost"
+                is_price = c["col"] == "Unit_Cost"
+                min_value = (
+                    0.0 if is_price or c["col"] == "Credit_Days" or c["custom"]
+                    else 1
+                )
 
-vals[c["col"]] = col.number_input(
-    label(c),
-    min_value=0.0,
-    value=float(start),
-    step=0.01 if is_price else 1.0,
-    format="%.2f" if is_price else "%d",
-    key=f"ns_{mid}_{c['col']}"
-)
+                vals[c["col"]] = col.number_input(
+                    label(c),
+                    min_value=min_value,
+                    value=float(start),
+                    step=0.01 if is_price else 1.0,
+                    format="%.2f" if is_price else "%d",
+                    key=f"ns_{mid}_{c['col']}"
+                )
+
             if st.form_submit_button("Add supplier"):
                 if not n.strip():
                     st.warning("Give the supplier a name.")
@@ -400,16 +422,19 @@ vals[c["col"]] = col.number_input(
             ss["new_sup"][mid] = []
             st.rerun()
 
+    # 4. Select suppliers
     sel = pool[pool["Supplier"].isin(chosen)].reset_index(drop=True)
 
     if len(sel) < 2:
         st.warning("Select at least two suppliers to compare.")
         return None
 
+    # MOQ stays in the table for order quantity calculation,
+    # but is excluded from AHP/TOPSIS when inactive.
     cols = ["Supplier"] + [c["col"] for c in active]
 
-if "MOQ" not in cols:
-    cols.append("MOQ")
+    if "MOQ" not in cols:
+        cols.append("MOQ")
 
     cfg = {
         "Supplier": st.column_config.TextColumn(
@@ -418,16 +443,32 @@ if "MOQ" not in cols:
         )
     }
 
+    # 5. Configure editable columns
     for c in active:
-        if "MOQ" not in [c["col"] for c in active]:
-    cfg["MOQ"] = st.column_config.NumberColumn(
-        "Minimum order (units)",
-        min_value=1,
-        step=1,
-        help="Required minimum quantity, not used in AHP/TOPSIS."
+        is_price = c["col"] == "Unit_Cost"
+
+        if is_price:
+            min_value = 0.0
+        elif c["col"] == "Credit_Days" or c["custom"]:
+            min_value = 0
+        else:
+            min_value = 1
+
         cfg[c["col"]] = st.column_config.NumberColumn(
             label(c),
-            help=c["hint"]
+            help=c["hint"],
+            min_value=min_value,
+            step=0.01 if is_price else 1,
+            format="%.2f" if is_price else "%d"
+        )
+
+    if "MOQ" not in [c["col"] for c in active]:
+        cfg["MOQ"] = st.column_config.NumberColumn(
+            "Minimum order (units)",
+            min_value=1,
+            step=1,
+            format="%d",
+            help="Used to calculate the actual order quantity, not included in AHP/TOPSIS."
         )
 
     st.caption(
@@ -451,9 +492,6 @@ if "MOQ" not in cols:
         return None
 
     return clean
-
-
-
 
 def importance_section(crit):
     """Pairwise AHP comparison and consistency check."""
