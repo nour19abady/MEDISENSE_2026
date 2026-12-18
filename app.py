@@ -941,6 +941,14 @@ def page_evaluation(data, status):
     clean = supplier_section(data, mid, ss["criteria"])
     if clean is None:
         return
+    clean["Order_Qty"] = np.maximum(
+    qty,
+    clean["MOQ"].astype(int)
+)
+
+clean["Estimated_Purchase_Cost"] = (
+    clean["Unit_Cost"] * clean["Order_Qty"]
+)
 
     # 3 ---------------------------------------------------------------- priorities (AHP)
     st.subheader("3 · What matters to you?")
@@ -954,7 +962,7 @@ def page_evaluation(data, status):
 
     # 4 ---------------------------------------------------------------- results (TOPSIS)
     st.subheader("4 · Recommendation")
-    recommendation(base, tbl, crit, weights, qty)
+    recommendation(base, tbl, crit, weights)
     tabs = ["🏆 Ranking", "📊 Side by side", "🔁 What if?"]
     if ss.get("academic"):
         tabs.append("🧮 Calculation details")
